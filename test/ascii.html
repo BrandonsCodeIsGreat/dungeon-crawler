@@ -523,9 +523,10 @@
   function applyItem(player, symbol, messages, depth) {
     const [name, kind] = ITEM_TYPES[symbol];
     if (kind === "heal") {
-      // Worth two to three boss hits at this depth, after your armour.
+      // Worth two to three boss hits at this depth, after your armour, and
+      // never less than the old flat 8-14.
       const hit = bossHitNow(depth, player);
-      const amount = randInt(2 * hit, 3 * hit);
+      const amount = randInt(Math.max(8, 2 * hit), Math.max(14, 3 * hit));
       const healed = Math.min(amount, player.maxHp - player.hp);
       player.hp += healed;
       messages.push(`You drink a ${name} and recover ${healed} HP.`);
