@@ -44,8 +44,13 @@
   #app {
     display: flex;
     flex-direction: column;
-    height: 100dvh;
+    /* Fallback chain, last supported value wins. 100vh alone is the height with
+       the browser toolbars hidden, so with an address bar showing (top or bottom)
+       the bottom of the page fell off-screen. --app-h is set from JS to the
+       height actually visible right now. */
     height: 100vh;
+    height: 100dvh;
+    height: var(--app-h, 100dvh);
     padding: max(10px, env(safe-area-inset-top)) max(10px, env(safe-area-inset-right))
              max(10px, env(safe-area-inset-bottom)) max(10px, env(safe-area-inset-left));
     gap: 8px;
@@ -646,8 +651,10 @@
   // Derives cell size from the space actually available, then fits the viewport to
   // it, so the grid can never overflow its container and get clipped.
   function sizeMap() {
-    const availW = mapWrap.clientWidth;
-    const availH = mapWrap.clientHeight;
+    // Minus 2 for #map's 1px border on each side, or the last row can spill
+    // past the wrapper and lose its bottom edge.
+    const availW = mapWrap.clientWidth - 2;
+    const availH = mapWrap.clientHeight - 2;
     if (!availW || !availH) return;
 
     // Target the field of view rather than the whole map: FOV_RADIUS*2+1 tiles
@@ -693,7 +700,19 @@
     if (state.player) render();
   }
 
-  window.addEventListener("resize", () => requestAnimationFrame(relayout));
+  // Track the visible height, which changes as mobile toolbars show and hide.
+  function setAppHeight() {
+    const h = window.visualViewport ? window.visualViewport.height : window.innerHeight;
+    document.documentElement.style.setProperty("--app-h", Math.round(h) + "px");
+  }
+  setAppHeight();
+
+  function onViewportResize() {
+    setAppHeight();
+    requestAnimationFrame(relayout);
+  }
+  window.addEventListener("resize", onViewportResize);
+  if (window.visualViewport) window.visualViewport.addEventListener("resize", onViewportResize);
   window.addEventListener("orientationchange", () => setTimeout(() => requestAnimationFrame(relayout), 60));
 
   const state = {};
