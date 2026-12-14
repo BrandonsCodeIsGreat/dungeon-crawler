@@ -471,14 +471,31 @@
       { xpReward: xp, defense: 1, rank: "miniboss", minDamageFrac: 0.25, kind: look.name });
   }
 
+  // The boss this stretch of depths leads to: depths 1-5 belong to the depth-5
+  // boss, 6-10 to the depth-10 boss, and so on.
+  function bossTypeAt(depth) {
+    return BOSS_TYPES[(Math.ceil(depth / 5) - 1) % BOSS_TYPES.length];
+  }
+  function bossAttackAt(depth) {
+    const available = MONSTER_TYPES.filter(t => t.minDepth <= depth);
+    const base = available.reduce((a, b) => (b.hp > a.hp ? b : a));
+    return Math.round(base.attack * bossTypeAt(depth).atkMul + depth);
+  }
+  // What one hit from that boss would do to you right now, scaled to this
+  // depth: its attack less your armour, never under its unblockable share.
+  function bossHitNow(depth, player) {
+    const atk = bossAttackAt(depth);
+    return Math.max(Math.ceil(atk * bossTypeAt(depth).minDamageFrac), atk - player.defense);
+  }
+
   function spawnBoss(rooms, depth, grid, occupied) {
     const available = MONSTER_TYPES.filter(t => t.minDepth <= depth);
     const base = available.reduce((a, b) => (b.hp > a.hp ? b : a));
-    const type = BOSS_TYPES[(Math.floor(depth / 5) - 1 + BOSS_TYPES.length * 100) % BOSS_TYPES.length];
+    const type = bossTypeAt(depth);
     // Quadratic in depth, but ramped from the first boss depth so depth 5
     // is not a wall: player attack grows every level, boss HP must track it.
     const hp = Math.round(base.hp * type.hpMul + depth * Math.max(1, depth - 4) * type.hpQuad);
-    const atk = Math.round(base.attack * type.atkMul + depth);
+    const atk = bossAttackAt(depth);
     const xp = base.xp * 10 + depth * 5;
     const room = rooms[rooms.length - 1];
     let [x, y] = room.center();
@@ -503,10 +520,12 @@
     return items;
   }
 
-  function applyItem(player, symbol, messages) {
+  function applyItem(player, symbol, messages, depth) {
     const [name, kind] = ITEM_TYPES[symbol];
     if (kind === "heal") {
-      const amount = randInt(8, 14);
+      // Worth two to three boss hits at this depth, after your armour.
+      const hit = bossHitNow(depth, player);
+      const amount = randInt(2 * hit, 3 * hit);
       const healed = Math.min(amount, player.maxHp - player.hp);
       player.hp += healed;
       messages.push(`You drink a ${name} and recover ${healed} HP.`);
@@ -919,7 +938,7 @@
       }
     }
     const picked = state.items.length;
-    for (const item of state.items) applyItem(player, item.symbol, quiet);
+    for (const item of state.items) applyItem(player, item.symbol, quiet, state.depth);
     state.items = [];
     const levelBefore = player.level;
     if (xp > 0) grantXp(player, xp, quiet);
@@ -947,7 +966,7 @@
       player.x = nx; player.y = ny;
       const picked = state.items.filter(i => i.x === nx && i.y === ny);
       for (const item of picked) {
-        applyItem(player, item.symbol, state.messages);
+        applyItem(player, item.symbol, state.messages, state.depth);
         state.items.splice(state.items.indexOf(item), 1);
       }
       if (state.grid[ny][nx] === SHRINE) {
