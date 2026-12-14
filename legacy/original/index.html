@@ -1,0 +1,836 @@
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+<title>Dungeon Crawler</title>
+<style>
+  :root {
+    --ground: #0c0a08;
+    --panel: #17120e;
+    --panel-2: #1d1712;
+    --border: #3a2f26;
+    --border-lit: #56422f;
+    --ink: #d8cdbe;
+    --ink-dim: #8a7a68;
+    --ink-faint: #4a4038;
+    --ember: #e8a23a;
+    --ember-dim: #7a5a26;
+    --moss: #6fd68a;
+    --blood: #e05a4e;
+    --blood-dim: #5c3630;
+    --arcane: #5ec9e0;
+    --hallow: #7fb8e0;
+    --hallow-dim: #34445a;
+    --relic: #c98bd6;
+    --wall: #6b5c4a;
+    --wall-dim: #2c2620;
+    --floor: #71675a;
+    --floor-dim: #2a2620;
+  }
+
+  * { box-sizing: border-box; }
+
+  html, body {
+    margin: 0;
+    padding: 0;
+    height: 100%;
+    background: var(--ground);
+    color: var(--ink);
+    font-family: ui-monospace, "SF Mono", "Cascadia Code", "JetBrains Mono", Consolas, "Roboto Mono", monospace;
+    -webkit-tap-highlight-color: transparent;
+    overscroll-behavior: none;
+    touch-action: none;
+    user-select: none;
+  }
+
+  #app {
+    display: flex;
+    flex-direction: column;
+    height: 100dvh;
+    height: 100vh;
+    padding: max(10px, env(safe-area-inset-top)) max(10px, env(safe-area-inset-right))
+             max(10px, env(safe-area-inset-bottom)) max(10px, env(safe-area-inset-left));
+    gap: 8px;
+    max-width: 520px;
+    margin: 0 auto;
+  }
+
+  .topbar {
+    flex: 0 0 auto;
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+  }
+
+  .title {
+    font-weight: 700;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--ember);
+    font-size: 13px;
+  }
+
+  .title span {
+    color: var(--ink-faint);
+    font-weight: 400;
+    letter-spacing: 0.06em;
+  }
+
+  .reset-btn {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    color: var(--ink-dim);
+    border-radius: 6px;
+    width: 30px;
+    height: 30px;
+    font-size: 15px;
+    line-height: 1;
+    touch-action: manipulation;
+  }
+  .reset-btn:active { background: var(--panel-2); color: var(--ember); }
+
+  #mapWrap {
+    flex: 1 1 auto;
+    min-height: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+  }
+
+  #map {
+    display: grid;
+    gap: 0;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    box-shadow: 0 0 0 1px #000 inset, 0 8px 24px -12px #000;
+  }
+
+  .cell {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: var(--cellH, 18px);
+    line-height: 1;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .wall { color: var(--wall); }
+  .wall.dim { color: var(--wall-dim); }
+  .floor { color: var(--floor); }
+  .floor.dim { color: var(--floor-dim); }
+  .stairs { color: var(--ember); font-weight: 700; }
+  .stairs.dim { color: var(--ember-dim); }
+  .shrine { color: var(--hallow); font-weight: 700; }
+  .shrine.dim { color: var(--hallow-dim); }
+  .item { color: var(--relic); font-weight: 700; }
+  .monster { color: var(--blood); }
+  .monster.tough { font-weight: 700; }
+  .monster.miniboss { font-weight: 700; color: var(--blood); text-shadow: 0 0 6px rgba(224,90,78,0.55); }
+  .monster.boss { font-weight: 700; color: var(--arcane); text-shadow: 0 0 8px rgba(94,201,224,0.6); }
+  .player { color: var(--moss); font-weight: 700; text-shadow: 0 0 6px rgba(111,214,138,0.5); }
+
+  .statbar {
+    flex: 0 0 auto;
+    font-size: 11.5px;
+    color: var(--ink);
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 6px 9px;
+    white-space: nowrap;
+    overflow-x: auto;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: 0.02em;
+  }
+  .statbar b { color: var(--ember); font-weight: 700; }
+
+  .log {
+    flex: 0 0 auto;
+    height: 4.6em;
+    overflow-y: auto;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 4px 9px;
+    font-size: 11.5px;
+    color: var(--ink-faint);
+    line-height: 1.35;
+  }
+  .log div:last-child { color: var(--ink); }
+
+  .dpad {
+    flex: 0 0 auto;
+    display: grid;
+    grid-template-columns: repeat(3, clamp(54px, 17vw, 70px));
+    grid-template-rows: repeat(3, clamp(54px, 17vw, 70px));
+    gap: 7px;
+    justify-content: center;
+    align-self: center;
+    margin: 2px 0 22px;
+  }
+
+  .dbtn {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    color: var(--ember-dim);
+    font-size: 18px;
+    border-radius: 10px;
+    touch-action: none;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .dbtn:active { background: var(--panel-2); color: var(--ember); border-color: var(--border-lit); box-shadow: 0 0 12px -2px rgba(232,162,58,0.4); }
+  .dbtn:disabled { visibility: hidden; }
+
+  .dup { grid-column: 2; grid-row: 1; }
+  .dleft { grid-column: 1; grid-row: 2; }
+  .dcenter { grid-column: 2; grid-row: 2; }
+  .dright { grid-column: 3; grid-row: 2; }
+  .ddown { grid-column: 2; grid-row: 3; }
+
+  .overlay {
+    position: fixed;
+    inset: 0;
+    background: rgba(6, 5, 4, 0.82);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    z-index: 10;
+  }
+  .overlay.hidden { display: none; }
+
+  .overlay-card {
+    background: var(--panel);
+    border: 1px solid var(--border-lit);
+    border-radius: 10px;
+    padding: 22px 28px;
+    text-align: center;
+    max-width: 300px;
+  }
+  .overlay-title {
+    color: var(--blood);
+    font-size: 19px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    margin-bottom: 10px;
+  }
+  .overlay-sub {
+    color: var(--ink-dim);
+    font-size: 12.5px;
+    margin-bottom: 16px;
+    line-height: 1.5;
+  }
+  .restart-btn {
+    background: var(--ember);
+    color: #1c1206;
+    border: none;
+    border-radius: 8px;
+    padding: 10px 20px;
+    font-size: 13px;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    touch-action: manipulation;
+  }
+  .restart-btn:active { filter: brightness(0.9); }
+</style>
+
+<div id="app">
+  <div class="topbar">
+    <div class="title">Dungeon Crawler <span>// depth <span id="depthLabel">1</span></span></div>
+    <button id="resetBtn" class="reset-btn" aria-label="New game" title="New game">&#8635;</button>
+  </div>
+
+  <div id="mapWrap"><div id="map"></div></div>
+
+  <div id="stat" class="statbar">HP 20/20  Lv 1 (XP 0/15)  ATK 4 DEF 0  Depth 1</div>
+
+  <div id="log" class="log"></div>
+
+  <div class="dpad" id="dpad">
+    <button class="dbtn dup" data-dx="0" data-dy="-1" aria-label="Move up">&#9650;</button>
+    <button class="dbtn dleft" data-dx="-1" data-dy="0" aria-label="Move left">&#9664;</button>
+    <button class="dbtn dcenter" disabled aria-hidden="true"></button>
+    <button class="dbtn dright" data-dx="1" data-dy="0" aria-label="Move right">&#9654;</button>
+    <button class="dbtn ddown" data-dx="0" data-dy="1" aria-label="Move down">&#9660;</button>
+  </div>
+</div>
+
+<div id="deathOverlay" class="overlay hidden">
+  <div class="overlay-card">
+    <div class="overlay-title">You Died</div>
+    <div id="deathStats" class="overlay-sub"></div>
+    <button id="restartBtn" class="restart-btn">Play Again</button>
+  </div>
+</div>
+
+<script>
+(function () {
+  "use strict";
+
+  const MAP_W = 40, MAP_H = 30, FOV_RADIUS = 6;
+  const WALL = "#", FLOOR = ".", STAIRS = ">", SHRINE = "_";
+
+  function randInt(min, max) { return Math.floor(Math.random() * (max - min + 1)) + min; }
+  function randChoice(arr) { return arr[Math.floor(Math.random() * arr.length)]; }
+  function key(x, y) { return x + "," + y; }
+  function escapeHtml(s) {
+    return s.replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  }
+
+  class Rect {
+    constructor(x, y, w, h) { this.x1 = x; this.y1 = y; this.x2 = x + w; this.y2 = y + h; }
+    center() { return [Math.floor((this.x1 + this.x2) / 2), Math.floor((this.y1 + this.y2) / 2)]; }
+    intersects(o) { return this.x1 <= o.x2 && this.x2 >= o.x1 && this.y1 <= o.y2 && this.y2 >= o.y1; }
+  }
+
+  function digH(grid, x1, x2, y) { for (let x = Math.min(x1, x2); x <= Math.max(x1, x2); x++) grid[y][x] = FLOOR; }
+  function digV(grid, y1, y2, x) { for (let y = Math.min(y1, y2); y <= Math.max(y1, y2); y++) grid[y][x] = FLOOR; }
+
+  function generateDungeon(width, height, maxRooms, minSize, maxSize) {
+    const grid = [];
+    for (let y = 0; y < height; y++) grid.push(new Array(width).fill(WALL));
+    const rooms = [];
+    for (let i = 0; i < maxRooms; i++) {
+      const w = randInt(minSize, maxSize);
+      const h = randInt(minSize, maxSize);
+      const x = randInt(1, width - w - 2);
+      const y = randInt(1, height - h - 2);
+      const newRoom = new Rect(x, y, w, h);
+      if (rooms.some(r => newRoom.intersects(r))) continue;
+      for (let ry = newRoom.y1; ry < newRoom.y2; ry++)
+        for (let rx = newRoom.x1; rx < newRoom.x2; rx++) grid[ry][rx] = FLOOR;
+      if (rooms.length) {
+        const [px, py] = rooms[rooms.length - 1].center();
+        const [nx, ny] = newRoom.center();
+        if (Math.random() < 0.5) { digH(grid, px, nx, py); digV(grid, py, ny, nx); }
+        else { digV(grid, py, ny, px); digH(grid, px, nx, ny); }
+      }
+      rooms.push(newRoom);
+    }
+    const [sx, sy] = rooms[rooms.length - 1].center();
+    grid[sy][sx] = STAIRS;
+    return { grid, rooms };
+  }
+
+  class Entity {
+    constructor(x, y, symbol, hp, attack, name, opts) {
+      opts = opts || {};
+      this.x = x; this.y = y; this.symbol = symbol;
+      this.hp = hp; this.maxHp = hp; this.attack = attack;
+      this.defense = opts.defense || 0; this.name = name;
+      this.alive = true; this.xpReward = opts.xpReward || 0;
+      this.rank = opts.rank || "normal";
+      this.level = 1; this.xp = 0; this.xpToNext = 15;
+    }
+  }
+
+  const MONSTER_TYPES = [
+    { name: "rat", symbol: "r", hp: 3, attack: 1, xp: 4, minDepth: 1 },
+    { name: "goblin", symbol: "g", hp: 6, attack: 2, xp: 8, minDepth: 1 },
+    { name: "kobold", symbol: "k", hp: 5, attack: 2, xp: 6, minDepth: 2 },
+    { name: "orc", symbol: "o", hp: 10, attack: 3, xp: 15, minDepth: 2 },
+    { name: "troll", symbol: "t", hp: 18, attack: 5, xp: 30, minDepth: 4 },
+    { name: "ogre", symbol: "O", hp: 25, attack: 7, xp: 45, minDepth: 6 },
+  ];
+
+  const MINIBOSS_EPITHETS = ["Chieftain", "Brute", "Warlord", "Elite", "Butcher"];
+  const BOSS_NAMES = [
+    "Grondar the Ravager", "Skarn, Bane of Delvers", "The Hollow Warden",
+    "Ur-Moloch", "Xiphara the Undying", "The Rot King",
+  ];
+
+  const ITEM_TYPES = {
+    "!": ["healing potion", "heal"],
+    "/": ["strength potion", "strength"],
+    "[": ["scrap of armor", "armor"],
+  };
+
+  function findFreeSpot(grid, occupied, x, y) {
+    if (x >= 0 && x < MAP_W && y >= 0 && y < MAP_H && grid[y][x] !== WALL && !occupied.has(key(x, y))) return [x, y];
+    for (let radius = 1; radius < 6; radius++) {
+      const candidates = [];
+      for (let dy = -radius; dy <= radius; dy++)
+        for (let dx = -radius; dx <= radius; dx++) {
+          const nx = x + dx, ny = y + dy;
+          if (nx >= 0 && nx < MAP_W && ny >= 0 && ny < MAP_H && grid[ny][nx] !== WALL && !occupied.has(key(nx, ny)))
+            candidates.push([nx, ny]);
+        }
+      if (candidates.length) return randChoice(candidates);
+    }
+    return [x, y];
+  }
+
+  function spawnMonsters(rooms, count, depth, grid, occupied) {
+    const monsters = [];
+    const available = MONSTER_TYPES.filter(t => t.minDepth <= depth);
+    for (const room of rooms.slice(1)) {
+      if (Math.random() < 0.7) {
+        const t = randChoice(available);
+        const hp = t.hp + (depth - 1) * 2;
+        const atk = t.attack + Math.floor((depth - 1) / 2);
+        const xp = t.xp + (depth - 1) * 2;
+        let [x, y] = room.center();
+        x += randInt(-1, 1); y += randInt(-1, 1);
+        [x, y] = findFreeSpot(grid, occupied, x, y);
+        occupied.add(key(x, y));
+        monsters.push(new Entity(x, y, t.symbol, hp, atk, t.name, { xpReward: xp }));
+      }
+      if (monsters.length >= count) break;
+    }
+    return monsters;
+  }
+
+  function spawnMiniboss(rooms, depth, grid, occupied) {
+    const available = MONSTER_TYPES.filter(t => t.minDepth <= depth);
+    const base = available.reduce((a, b) => (b.hp > a.hp ? b : a));
+    const epithet = randChoice(MINIBOSS_EPITHETS);
+    const hp = base.hp * 3 + depth * 2;
+    const atk = base.attack * 2 + Math.floor(depth / 2);
+    const xp = base.xp * 4 + depth * 3;
+    const room = rooms.length > 1 ? randChoice(rooms.slice(1)) : rooms[0];
+    let [x, y] = room.center();
+    [x, y] = findFreeSpot(grid, occupied, x, y);
+    occupied.add(key(x, y));
+    const name = base.name[0].toUpperCase() + base.name.slice(1) + " " + epithet;
+    return new Entity(x, y, base.symbol.toUpperCase(), hp, atk, name, { xpReward: xp, defense: 1, rank: "miniboss" });
+  }
+
+  function spawnBoss(rooms, depth, grid, occupied) {
+    const available = MONSTER_TYPES.filter(t => t.minDepth <= depth);
+    const base = available.reduce((a, b) => (b.hp > a.hp ? b : a));
+    const name = BOSS_NAMES[(Math.floor(depth / 5) - 1 + BOSS_NAMES.length * 100) % BOSS_NAMES.length];
+    const hp = depth === 5 ? 60 : base.hp * 4 + depth * 2;
+    const atk = base.attack * 3 + depth;
+    const xp = base.xp * 10 + depth * 5;
+    const room = rooms[rooms.length - 1];
+    let [x, y] = room.center();
+    [x, y] = findFreeSpot(grid, occupied, x, y);
+    occupied.add(key(x, y));
+    return new Entity(x, y, "B", hp, atk, name, { xpReward: xp, defense: 2, rank: "boss" });
+  }
+
+  function spawnItems(rooms, count) {
+    const items = [];
+    const candidateRooms = rooms.length > 1 ? rooms.slice(1) : rooms;
+    for (let i = 0; i < count; i++) {
+      const room = randChoice(candidateRooms);
+      const x = randInt(room.x1, room.x2 - 1);
+      const y = randInt(room.y1, room.y2 - 1);
+      const symbol = randChoice(Object.keys(ITEM_TYPES));
+      items.push({ x, y, symbol });
+    }
+    return items;
+  }
+
+  function applyItem(player, symbol, messages) {
+    const [name, kind] = ITEM_TYPES[symbol];
+    if (kind === "heal") {
+      const amount = randInt(8, 14);
+      const healed = Math.min(amount, player.maxHp - player.hp);
+      player.hp += healed;
+      messages.push(`You drink a ${name} and recover ${healed} HP.`);
+    } else if (kind === "strength") {
+      player.attack += 1;
+      messages.push(`You drink a ${name}. Attack is now ${player.attack}.`);
+    } else if (kind === "armor") {
+      player.defense += 1;
+      messages.push(`You strap on a ${name}. Defense is now ${player.defense}.`);
+    }
+  }
+
+  function grantXp(player, amount, messages) {
+    player.xp += amount;
+    messages.push(`You gain ${amount} XP.`);
+    while (player.xp >= player.xpToNext) {
+      player.xp -= player.xpToNext;
+      player.level += 1;
+      player.xpToNext = 15 + (player.level - 1) * 10;
+      const hpGain = randInt(4, 7);
+      player.maxHp += hpGain;
+      player.hp = player.maxHp;
+      player.attack += 1;
+      if (player.level % 3 === 0) player.defense += 1;
+      messages.push(`Level up! You are now level ${player.level}. (+${hpGain} max HP, fully healed)`);
+    }
+  }
+
+  function inFov(px, py, x, y, radius) { return (px - x) ** 2 + (py - y) ** 2 <= radius ** 2; }
+
+  function moveTowards(monster, px, py, grid, occupied) {
+    const dx = px > monster.x ? 1 : px < monster.x ? -1 : 0;
+    const dy = py > monster.y ? 1 : py < monster.y ? -1 : 0;
+    const nx = monster.x + dx, ny = monster.y + dy;
+    if (grid[monster.y][nx] !== WALL && !occupied.has(key(nx, monster.y))) monster.x = nx;
+    if (grid[ny][monster.x] !== WALL && !occupied.has(key(monster.x, ny))) monster.y = ny;
+  }
+
+  function spawnMonstersNear(grid, x, y, depth, count, occupied) {
+    const available = MONSTER_TYPES.filter(t => t.minDepth <= depth);
+    const spawned = [];
+    let attempts = 0;
+    while (spawned.length < count && attempts < 40) {
+      attempts++;
+      const nx = x + randInt(-4, 4), ny = y + randInt(-4, 4);
+      if (nx === x && ny === y) continue;
+      if (nx >= 0 && nx < MAP_W && ny >= 0 && ny < MAP_H && grid[ny][nx] === FLOOR && !occupied.has(key(nx, ny))) {
+        const t = randChoice(available);
+        const hp = t.hp + (depth - 1) * 2;
+        const atk = t.attack + Math.floor((depth - 1) / 2);
+        const xp = t.xp + (depth - 1) * 2;
+        spawned.push(new Entity(nx, ny, t.symbol, hp, atk, t.name, { xpReward: xp }));
+        occupied.add(key(nx, ny));
+      }
+    }
+    return spawned;
+  }
+
+  function prayAtShrine(player, grid, x, y, depth, monsters, messages) {
+    grid[y][x] = FLOOR;
+    if (Math.random() < 0.5) {
+      const effect = randChoice(["heal", "grow"]);
+      if (effect === "heal") {
+        const healed = player.maxHp - player.hp;
+        player.hp = player.maxHp;
+        messages.push(`The shrine's light washes over you. Fully healed (+${healed} HP)!`);
+      } else {
+        player.attack += 1; player.maxHp += 5; player.hp += 5;
+        messages.push("You feel empowered! ATK +1, Max HP +5.");
+      }
+    } else {
+      const effect = randChoice(["drain", "weaken", "swarm"]);
+      if (effect === "drain") {
+        const dmg = randInt(5, 10);
+        player.hp = Math.max(1, player.hp - dmg);
+        messages.push(`The shrine drains your life force! You lose ${dmg} HP.`);
+      } else if (effect === "weaken") {
+        player.attack = Math.max(1, player.attack - 1);
+        messages.push("You feel weakened. ATK -1.");
+      } else {
+        const occupied = new Set(monsters.filter(o => o.alive).map(o => key(o.x, o.y)));
+        occupied.add(key(player.x, player.y));
+        const spawned = spawnMonstersNear(grid, x, y, depth, 2, occupied);
+        monsters.push(...spawned);
+        messages.push("The shrine curses you -- hostile presence appears nearby!");
+      }
+    }
+  }
+
+  function levelIntroMessages(monsters) {
+    const msgs = [];
+    for (const m of monsters) {
+      if (m.rank === "boss") msgs.push(`A menacing presence stirs below: ${m.name}!`);
+      else if (m.rank === "miniboss") msgs.push(`You sense a powerful foe nearby: ${m.name}.`);
+    }
+    return msgs;
+  }
+
+  function newLevel(depth) {
+    const { grid, rooms } = generateDungeon(MAP_W, MAP_H, 10, 4, 8);
+    const occupied = new Set();
+    const monsterCount = 3 + depth;
+    const monsters = spawnMonsters(rooms, monsterCount, depth, grid, occupied);
+    const itemCount = 2 + Math.floor(depth / 2);
+    const items = spawnItems(rooms, itemCount);
+    const [px, py] = rooms[0].center();
+    const explored = [];
+    for (let y = 0; y < MAP_H; y++) explored.push(new Array(MAP_W).fill(false));
+
+    if (depth % 5 === 0) monsters.push(spawnBoss(rooms, depth, grid, occupied));
+    else if (depth % 3 === 0) monsters.push(spawnMiniboss(rooms, depth, grid, occupied));
+
+    if (rooms.length > 2 && Math.random() < 0.6) {
+      const room = randChoice(rooms.slice(1, -1));
+      const [sx, sy] = room.center();
+      if (grid[sy][sx] === FLOOR) grid[sy][sx] = SHRINE;
+    }
+
+    return { grid, monsters, items, explored, px, py };
+  }
+
+  function reveal(explored, player) {
+    for (let dy = -FOV_RADIUS; dy <= FOV_RADIUS; dy++)
+      for (let dx = -FOV_RADIUS; dx <= FOV_RADIUS; dx++) {
+        const x = player.x + dx, y = player.y + dy;
+        if (x >= 0 && x < MAP_W && y >= 0 && y < MAP_H && inFov(player.x, player.y, x, y, FOV_RADIUS))
+          explored[y][x] = true;
+      }
+  }
+
+  // ---- DOM / rendering ----
+
+  const mapEl = document.getElementById("map");
+  const mapWrap = document.getElementById("mapWrap");
+  const statEl = document.getElementById("stat");
+  const logEl = document.getElementById("log");
+  const depthLabel = document.getElementById("depthLabel");
+  const deathOverlay = document.getElementById("deathOverlay");
+  const deathStats = document.getElementById("deathStats");
+
+  let cellEls = [];
+  const view = { cols: 0, rows: 0, camX: 0, camY: 0 };
+
+  // Monospace glyphs advance ~0.6em horizontally, so terminal-shaped (tall) cells
+  // let font-size equal the full cell height without spilling into the next row.
+  const CELL_RATIO = 0.6;
+
+  function buildMapDom(cols, rows) {
+    mapEl.innerHTML = "";
+    mapEl.style.gridTemplateColumns = `repeat(${cols}, var(--cellW, 11px))`;
+    mapEl.style.gridAutoRows = `var(--cellH, 18px)`;
+    cellEls = [];
+    for (let y = 0; y < rows; y++) {
+      const row = [];
+      for (let x = 0; x < cols; x++) {
+        const div = document.createElement("div");
+        div.className = "cell";
+        mapEl.appendChild(div);
+        row.push(div);
+      }
+      cellEls.push(row);
+    }
+  }
+
+  // Derives cell size from the space actually available, then fits the viewport to
+  // it, so the grid can never overflow its container and get clipped.
+  function sizeMap() {
+    const availW = mapWrap.clientWidth;
+    const availH = mapWrap.clientHeight;
+    if (!availW || !availH) return;
+
+    let cellH = Math.round(availH / 20);
+    cellH = Math.max(16, Math.min(30, cellH));
+    let cellW = Math.max(9, Math.round(cellH * CELL_RATIO));
+
+    let cols = Math.min(MAP_W, Math.floor(availW / cellW));
+    let rows = Math.min(MAP_H, Math.floor(availH / cellH));
+
+    // Very short viewports: shrink rather than clip.
+    while (rows < 12 && cellH > 12) {
+      cellH -= 1;
+      cellW = Math.max(9, Math.round(cellH * CELL_RATIO));
+      cols = Math.min(MAP_W, Math.floor(availW / cellW));
+      rows = Math.min(MAP_H, Math.floor(availH / cellH));
+    }
+
+    cols = Math.max(1, cols);
+    rows = Math.max(1, rows);
+
+    mapEl.style.setProperty("--cellW", cellW + "px");
+    mapEl.style.setProperty("--cellH", cellH + "px");
+
+    if (cols !== view.cols || rows !== view.rows) {
+      view.cols = cols;
+      view.rows = rows;
+      buildMapDom(cols, rows);
+    }
+  }
+
+  function updateCamera() {
+    const maxX = Math.max(0, MAP_W - view.cols);
+    const maxY = Math.max(0, MAP_H - view.rows);
+    view.camX = Math.max(0, Math.min(maxX, state.player.x - Math.floor(view.cols / 2)));
+    view.camY = Math.max(0, Math.min(maxY, state.player.y - Math.floor(view.rows / 2)));
+  }
+
+  function relayout() {
+    sizeMap();
+    if (state.player) render();
+  }
+
+  window.addEventListener("resize", () => requestAnimationFrame(relayout));
+  window.addEventListener("orientationchange", () => setTimeout(() => requestAnimationFrame(relayout), 60));
+
+  const state = {};
+
+  function render() {
+    updateCamera();
+    const { camX, camY, cols, rows } = view;
+
+    const cellAt = (wx, wy) => {
+      const vx = wx - camX, vy = wy - camY;
+      if (vx < 0 || vy < 0 || vx >= cols || vy >= rows) return null;
+      return cellEls[vy][vx];
+    };
+
+    for (let vy = 0; vy < rows; vy++) {
+      for (let vx = 0; vx < cols; vx++) {
+        const el = cellEls[vy][vx];
+        const x = camX + vx, y = camY + vy;
+        if (x >= MAP_W || y >= MAP_H || !state.explored[y][x]) {
+          el.textContent = ""; el.className = "cell"; continue;
+        }
+        const tile = state.grid[y][x];
+        const visible = inFov(state.player.x, state.player.y, x, y, FOV_RADIUS);
+        let cls = "cell";
+        if (tile === WALL) cls += visible ? " wall" : " wall dim";
+        else if (tile === STAIRS) cls += visible ? " stairs" : " stairs dim";
+        else if (tile === SHRINE) cls += visible ? " shrine" : " shrine dim";
+        else cls += visible ? " floor" : " floor dim";
+        el.textContent = tile;
+        el.className = cls;
+      }
+    }
+
+    for (const item of state.items) {
+      if (inFov(state.player.x, state.player.y, item.x, item.y, FOV_RADIUS)) {
+        const el = cellAt(item.x, item.y);
+        if (!el) continue;
+        el.textContent = item.symbol;
+        el.className = "cell item";
+      }
+    }
+
+    for (const m of state.monsters) {
+      if (m.alive && inFov(state.player.x, state.player.y, m.x, m.y, FOV_RADIUS)) {
+        const el = cellAt(m.x, m.y);
+        if (!el) continue;
+        el.textContent = m.symbol;
+        let cls = "cell monster";
+        if (m.rank === "boss") cls += " boss";
+        else if (m.rank === "miniboss") cls += " miniboss";
+        else if (m.maxHp >= 15) cls += " tough";
+        el.className = cls;
+      }
+    }
+
+    const pel = cellAt(state.player.x, state.player.y);
+    if (pel) {
+      pel.textContent = "@";
+      pel.className = "cell player";
+    }
+
+    const p = state.player;
+    statEl.innerHTML = `HP <b>${p.hp}/${p.maxHp}</b>&nbsp;&nbsp;Lv ${p.level} (XP ${p.xp}/${p.xpToNext})&nbsp;&nbsp;ATK ${p.attack} DEF ${p.defense}&nbsp;&nbsp;Depth ${state.depth}`;
+    depthLabel.textContent = state.depth;
+
+    logEl.innerHTML = state.messages.slice(-40).map(m => `<div>${escapeHtml(m)}</div>`).join("");
+    logEl.scrollTop = logEl.scrollHeight;
+  }
+
+  function handleMove(dx, dy) {
+    if (state.gameOver) return;
+    const player = state.player;
+    const nx = player.x + dx, ny = player.y + dy;
+    const target = state.monsters.find(m => m.alive && m.x === nx && m.y === ny);
+
+    if (target) {
+      target.hp -= player.attack;
+      if (target.hp <= 0) {
+        target.alive = false;
+        state.messages.push(`You hit the ${target.name} for ${player.attack} and slay it!`);
+        grantXp(player, target.xpReward, state.messages);
+        if (target.rank === "miniboss" || target.rank === "boss") {
+          const drops = target.rank === "boss" ? 2 : 1;
+          for (let i = 0; i < drops; i++) {
+            const symbol = randChoice(Object.keys(ITEM_TYPES));
+            state.items.push({ x: target.x, y: target.y, symbol });
+          }
+          state.messages.push("It drops something as it falls.");
+        }
+      } else {
+        state.messages.push(`You hit the ${target.name} for ${player.attack}.`);
+      }
+    } else if (state.grid[ny][nx] !== WALL) {
+      player.x = nx; player.y = ny;
+      const picked = state.items.filter(i => i.x === nx && i.y === ny);
+      for (const item of picked) {
+        applyItem(player, item.symbol, state.messages);
+        state.items.splice(state.items.indexOf(item), 1);
+      }
+      if (state.grid[ny][nx] === SHRINE) {
+        prayAtShrine(player, state.grid, nx, ny, state.depth, state.monsters, state.messages);
+      }
+      if (state.grid[ny][nx] === STAIRS) {
+        const bossAlive = state.monsters.some(m => m.alive && m.rank === "boss");
+        if (bossAlive) {
+          state.messages.push("The stairs are sealed while the boss lives!");
+        } else {
+          state.depth += 1;
+          const lvl = newLevel(state.depth);
+          state.grid = lvl.grid; state.monsters = lvl.monsters; state.items = lvl.items;
+          state.explored = lvl.explored; player.x = lvl.px; player.y = lvl.py;
+          state.messages.push(`You descend to depth ${state.depth}.`);
+          state.messages.push(...levelIntroMessages(state.monsters));
+        }
+      }
+    }
+
+    reveal(state.explored, player);
+
+    for (const m of state.monsters) {
+      if (!m.alive) continue;
+      if (inFov(player.x, player.y, m.x, m.y, FOV_RADIUS + 2)) {
+        if (Math.abs(m.x - player.x) <= 1 && Math.abs(m.y - player.y) <= 1) {
+          const damage = Math.max(1, m.attack - player.defense);
+          player.hp -= damage;
+          state.messages.push(`The ${m.name} hits you for ${damage}.`);
+        } else {
+          const occ = new Set(state.monsters.filter(o => o.alive && o !== m).map(o => key(o.x, o.y)));
+          occ.add(key(player.x, player.y));
+          moveTowards(m, player.x, player.y, state.grid, occ);
+        }
+      }
+    }
+
+    if (state.messages.length > 200) state.messages.splice(0, state.messages.length - 200);
+
+    if (player.hp <= 0 && !state.gameOver) {
+      state.gameOver = true;
+      render();
+      showDeathOverlay();
+      return;
+    }
+
+    render();
+  }
+
+  function showDeathOverlay() {
+    deathStats.textContent = `You reached depth ${state.depth} as a level ${state.player.level} adventurer.`;
+    deathOverlay.classList.remove("hidden");
+  }
+  function hideDeathOverlay() { deathOverlay.classList.add("hidden"); }
+
+  function newGame() {
+    state.depth = 1;
+    const lvl = newLevel(state.depth);
+    state.grid = lvl.grid; state.monsters = lvl.monsters; state.items = lvl.items; state.explored = lvl.explored;
+    state.player = new Entity(lvl.px, lvl.py, "@", 20, 4, "player");
+    state.messages = ["Welcome to the dungeon. Find the stairs (>) to descend. Shrines (_) offer a risky blessing."];
+    state.messages.push(...levelIntroMessages(state.monsters));
+    state.gameOver = false;
+    reveal(state.explored, state.player);
+    hideDeathOverlay();
+    sizeMap();
+    render();
+  }
+
+  document.querySelectorAll(".dbtn[data-dx]").forEach(btn => {
+    btn.addEventListener("pointerdown", e => {
+      e.preventDefault();
+      handleMove(parseInt(btn.dataset.dx, 10), parseInt(btn.dataset.dy, 10));
+    });
+  });
+
+  document.getElementById("restartBtn").addEventListener("click", newGame);
+  document.getElementById("resetBtn").addEventListener("click", newGame);
+
+  window.addEventListener("keydown", e => {
+    const map = {
+      ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0],
+      w: [0, -1], s: [0, 1], a: [-1, 0], d: [1, 0],
+      k: [0, -1], j: [0, 1], h: [-1, 0], l: [1, 0],
+    };
+    const dir = map[e.key];
+    if (dir) { e.preventDefault(); handleMove(dir[0], dir[1]); }
+  });
+
+  document.addEventListener("touchmove", e => e.preventDefault(), { passive: false });
+
+  sizeMap();
+  newGame();
+  setTimeout(relayout, 80);
+})();
+</script>

@@ -1,0 +1,79 @@
+<!doctype html>
+<meta charset="utf-8" />
+<title>Player candidates</title>
+<style>
+  body { margin: 0; padding: 22px 16px 36px; background: #0c0a08; color: #d8cdbe;
+         font-family: ui-monospace, "SF Mono", Consolas, monospace; }
+  h1 { font-size: 13px; letter-spacing: .12em; text-transform: uppercase; color: #e8a23a; margin: 0 0 4px; }
+  .sub { font-size: 10.5px; color: #4a4038; margin: 0 0 20px; }
+  h2 { font-size: 11px; letter-spacing: .1em; text-transform: uppercase; color: #8a7a68;
+       margin: 22px 0 8px; font-weight: 400; }
+  .lane { display: flex; gap: 26px; align-items: flex-end; flex-wrap: wrap; }
+  .pick { text-align: center; }
+  .sizes { display: flex; gap: 8px; align-items: flex-end; }
+  .cell { position: relative; background-repeat: no-repeat; background-size: 100% 100%;
+          border: 1px solid #3a2f26; }
+  .sp { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
+        image-rendering: pixelated; background-size: 100% 100%; }
+  .cap { font-size: 9px; color: #4a4038; margin-top: 6px; letter-spacing: .04em; }
+  .name { font-size: 10.5px; color: #d8cdbe; margin-bottom: 7px; letter-spacing: .06em; }
+  .room { display: grid; width: max-content; border: 1px solid #3a2f26; }
+</style>
+<h1>Player &mdash; three candidates</h1>
+<p class="sub">Same floor tile underneath. 64px is for inspection only; 28px and 16px are what the game shows.</p>
+
+<h2>At size</h2>
+<div class="lane" id="lane"></div>
+
+<h2>In a room at 28px</h2>
+<div class="lane" id="rooms"></div>
+
+<script>
+const FLOOR = `<svg viewBox="0 0 16 16" xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="none">
+  <rect width="16" height="16" fill="#2a2620"/>
+  <g fill="#71675a" opacity="0.5"><rect x="3" y="4" width="1" height="1"/><rect x="10" y="2" width="1" height="1"/>
+  <rect x="6" y="9" width="1" height="1"/><rect x="12" y="12" width="1" height="1"/></g></svg>`;
+const WALL = `<svg viewBox="0 0 16 16" xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="none">
+  <rect width="16" height="16" fill="#2c2620"/>
+  <g fill="#6b5c4a"><rect x="0.5" y="0.5" width="15" height="4.3" rx="0.5"/>
+  <rect x="0.5" y="5.6" width="6.6" height="4.3" rx="0.5"/><rect x="8.1" y="5.6" width="7.4" height="4.3" rx="0.5"/>
+  <rect x="0.5" y="10.7" width="15" height="4.3" rx="0.5"/></g>
+  <g fill="#8a7a68" opacity="0.45"><rect x="0.5" y="0.5" width="15" height="0.6"/>
+  <rect x="0.5" y="5.6" width="6.6" height="0.6"/><rect x="8.1" y="5.6" width="7.4" height="0.6"/>
+  <rect x="0.5" y="10.7" width="15" height="0.6"/></g></svg>`;
+const uri = s => `url('data:image/svg+xml,${encodeURIComponent(s)}')`;
+
+const CANDS = [["player_c1.png", "C1 — armless"], ["player_c2.png", "C2 — upright blade"], ["player_c3.png", "C3 — short blade"]];
+const lane = document.getElementById("lane");
+CANDS.forEach(([file, label]) => {
+  const d = document.createElement("div"); d.className = "pick";
+  const sizes = [64, 28, 16].map(cs => {
+    const sp = cs < 24 ? 16 : (cs < 40 ? 32 : 64);
+    return `<div><div class="cell" style="width:${cs}px;height:${cs}px;background-image:${uri(FLOOR)}">
+      <div class="sp" style="width:${sp}px;height:${sp}px;background-image:url(${file})"></div></div>
+      <div class="cap">${cs}px</div></div>`;
+  }).join("");
+  d.innerHTML = `<div class="name">${label}</div><div class="sizes">${sizes}</div>`;
+  lane.appendChild(d);
+});
+
+const MAP = ["########", "#......#", "#..@...#", "#......#", "########"];
+const rooms = document.getElementById("rooms");
+CANDS.forEach(([file, label]) => {
+  const wrap = document.createElement("div"); wrap.className = "pick";
+  const g = document.createElement("div");
+  g.className = "room";
+  g.style.gridTemplateColumns = "repeat(8, 28px)";
+  g.style.gridAutoRows = "28px";
+  MAP.forEach(row => [...row].forEach(ch => {
+    const c = document.createElement("div");
+    c.className = "cell"; c.style.border = "none";
+    c.style.backgroundImage = uri(ch === "#" ? WALL : FLOOR);
+    if (ch === "@") c.innerHTML = `<div class="sp" style="width:32px;height:32px;background-image:url(${file})"></div>`;
+    g.appendChild(c);
+  }));
+  wrap.innerHTML = `<div class="name">${label}</div>`;
+  wrap.appendChild(g);
+  rooms.appendChild(wrap);
+});
+</script>

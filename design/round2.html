@@ -1,0 +1,163 @@
+<!doctype html>
+<meta charset="utf-8" />
+<title>Round 2 — connected walls + stairs</title>
+<style>
+  body { margin: 0; padding: 22px 16px 40px; background: #0c0a08; color: #d8cdbe;
+         font-family: ui-monospace, "SF Mono", Consolas, monospace; }
+  h1 { font-size: 13px; letter-spacing: .12em; text-transform: uppercase; color: #e8a23a; margin: 0 0 4px; }
+  .sub { font-size: 10.5px; color: #4a4038; margin: 0 0 18px; line-height: 1.5; }
+  h2 { font-size: 11px; letter-spacing: .1em; text-transform: uppercase; color: #8a7a68;
+       margin: 24px 0 9px; font-weight: 400; }
+  .note { font-size: 10.5px; color: #4a4038; margin: -5px 0 10px; line-height: 1.5; }
+  .masks { display: grid; grid-template-columns: repeat(8, 1fr); gap: 10px; width: max-content; }
+  .m { text-align: center; }
+  .m .box { width: 48px; height: 48px; border: 1px solid #3a2f26; background-repeat: no-repeat;
+            background-size: 100% 100%; }
+  .cap { font-size: 8.5px; color: #4a4038; margin-top: 4px; letter-spacing: .03em; }
+  .map { display: grid; width: max-content; border: 1px solid #3a2f26; }
+  .c { position: relative; background-repeat: no-repeat; background-size: 100% 100%; }
+  .sp { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
+        image-rendering: pixelated; background-size: 100% 100%; background-image: url(player_c1.png); }
+  .maps { display: flex; gap: 20px; flex-wrap: wrap; align-items: flex-start; }
+</style>
+
+<h1>Round 2 &mdash; bricks + cap, flipped stairs</h1>
+<p class="sub">Round 1 brick tile, with the lit cap kept where a wall meets floor above. No base shadow, no side edges.</p>
+
+<h2>Wall &mdash; Round 1 bricks, lit cap kept</h2>
+<p class="note">Cap appears only where the tile faces open floor above. Capped and uncapped, lit and dim.</p>
+<div class="masks" id="masks"></div>
+
+<h2>Stairs</h2>
+<div style="display:flex;gap:10px" id="stairs"></div>
+
+<h2>In a dungeon &mdash; 28px, right half out of sight</h2>
+<div class="maps" id="maps"></div>
+
+<script>
+const THEME = {
+  lit: { back:"#2c2620", face:"#6b5c4a", cap:"#8a7a68", lip:"#a1907a" },
+  dim: { back:"#16130f", face:"#2c2620", cap:"#3a322a", lip:"#463c31" },
+};
+const FLOOR_T = {
+  lit: { back:"#2a2620", grit:"#71675a" },
+  dim: { back:"#15120f", grit:"#3a342c" },
+};
+const N = 1, E = 2, S = 4, W = 8;
+
+// Round 1 brick tile, plus the lit cap on top when the tile faces open floor
+// above. No base shadow and no side edges -- those made the grey banding.
+function wallSvg(mask, t) {
+  const capped = !(mask & N);
+  return `<svg viewBox="0 0 16 16" xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="none">
+    <rect width="16" height="16" fill="${t.back}"/>
+    <g fill="${t.face}">
+      <rect x="0.5" y="0.5" width="15" height="4.3" rx="0.5"/>
+      <rect x="0.5" y="5.6" width="6.6" height="4.3" rx="0.5"/>
+      <rect x="8.1" y="5.6" width="7.4" height="4.3" rx="0.5"/>
+      <rect x="0.5" y="10.7" width="15" height="4.3" rx="0.5"/>
+    </g>
+    <g fill="${t.cap}" opacity="0.45">
+      <rect x="0.5" y="0.5" width="15" height="0.6"/>
+      <rect x="0.5" y="5.6" width="6.6" height="0.6"/><rect x="8.1" y="5.6" width="7.4" height="0.6"/>
+      <rect x="0.5" y="10.7" width="15" height="0.6"/>
+    </g>
+    ${capped ? `<rect x="0.5" y="0.3" width="15" height="1.3" rx="0.5" fill="${t.lip}"/>` : ``}
+    </svg>`;
+}
+
+const GRIT = [
+  `<rect x="3" y="4" width="1" height="1"/><rect x="10" y="2" width="1" height="1"/><rect x="6" y="9" width="1" height="1"/>`,
+  `<rect x="2" y="11" width="1" height="1"/><rect x="7" y="3" width="1" height="1"/><rect x="13" y="7" width="1" height="1"/>`,
+  `<rect x="5" y="2" width="1" height="1"/><rect x="11" y="9" width="1" height="1"/><rect x="3" y="13" width="1" height="1"/>`,
+  `<rect x="4" y="7" width="1" height="1"/><rect x="12" y="4" width="1" height="1"/><rect x="7" y="12" width="1" height="1"/>`,
+];
+const floorSvg = (g, t) => `<svg viewBox="0 0 16 16" xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="none">
+  <rect width="16" height="16" fill="${t.back}"/><g fill="${t.grit}" opacity="0.5">${g}</g></svg>`;
+
+// Stairs: carved steps descending, ember-lit so they read as the goal.
+const stairsSvg = t => `<svg viewBox="0 0 16 16" xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="none">
+  <rect width="16" height="16" fill="${t.back}"/>
+  <g transform="rotate(180 8 8)">
+  <g fill="${t.step}">
+    <rect x="2" y="3" width="12" height="2.6"/>
+    <rect x="3.5" y="6.4" width="10.5" height="2.6"/>
+    <rect x="5" y="9.8" width="9" height="2.6"/>
+    <rect x="6.5" y="13.2" width="7.5" height="2.4"/>
+  </g>
+  <g fill="${t.lip}">
+    <rect x="2" y="3" width="12" height="0.7"/><rect x="3.5" y="6.4" width="10.5" height="0.7"/>
+    <rect x="5" y="9.8" width="9" height="0.7"/><rect x="6.5" y="13.2" width="7.5" height="0.7"/>
+  </g>
+  <g fill="${t.shadow}" opacity="0.6">
+    <rect x="2" y="5.6" width="12" height="0.8"/><rect x="3.5" y="9" width="10.5" height="0.8"/>
+    <rect x="5" y="12.4" width="9" height="0.8"/>
+  </g></g></svg>`;
+const STAIRS_T = {
+  lit: { back:"#241f19", step:"#e8a23a", lip:"#f5c272", shadow:"#2a1c08" },
+  dim: { back:"#13100d", step:"#7a5a26", lip:"#8d6a2e", shadow:"#0e0a04" },
+};
+
+const uri = s => `url('data:image/svg+xml,${encodeURIComponent(s)}')`;
+const NAME = m => (["N","E","S","W"].filter((_, i) => m & (1 << i)).join("") || "none");
+
+const masks = document.getElementById("masks");
+[["lit", 0, "lit, capped"], ["lit", N, "lit, inner"],
+ ["dim", 0, "dim, capped"], ["dim", N, "dim, inner"]].forEach(([k, m, cap]) => {
+  const d = document.createElement("div"); d.className = "m";
+  d.innerHTML = `<div class="box" style="background-image:${uri(wallSvg(m, THEME[k]))}"></div>
+                 <div class="cap">${cap}</div>`;
+  masks.appendChild(d);
+});
+const st = document.getElementById("stairs");
+[["lit","stairs lit"],["dim","stairs dim"]].forEach(([k, cap]) => {
+  const d = document.createElement("div"); d.className = "m";
+  d.innerHTML = `<div class="box" style="background-image:${uri(stairsSvg(STAIRS_T[k]))}"></div>
+                 <div class="cap">${cap}</div>`;
+  st.appendChild(d);
+});
+
+// Two rooms joined by a corridor, so corners, tees and dead ends all appear.
+const MAP = [
+  "####################",
+  "####################",
+  "##..........##...###",
+  "##..........##...###",
+  "##....>.....#....###",
+  "##..........#....###",
+  "##.......####....###",
+  "##.......#..@....###",
+  "#####.####.......###",
+  "#####.#####....#####",
+  "#####.#####....#####",
+  "#####...........####",
+  "####################",
+];
+const at = (x, y) => (MAP[y] && MAP[y][x]) || "#";
+const isWall = (x, y) => at(x, y) === "#";
+const variantFor = (x, y, n) => Math.abs((x * 73856093) ^ (y * 19349663)) % n;
+
+const maps = document.getElementById("maps");
+const g = document.createElement("div");
+g.className = "map";
+g.style.gridTemplateColumns = `repeat(${MAP[0].length}, 28px)`;
+g.style.gridAutoRows = "28px";
+MAP.forEach((row, y) => [...row].forEach((ch, x) => {
+  const seen = x < 13;                      // left half lit, right half remembered
+  const k = seen ? "lit" : "dim";
+  const d = document.createElement("div");
+  d.className = "c";
+  if (ch === "#") {
+    const mask = (isWall(x, y - 1) ? N : 0) | (isWall(x + 1, y) ? E : 0) |
+                 (isWall(x, y + 1) ? S : 0) | (isWall(x - 1, y) ? W : 0);
+    d.style.backgroundImage = uri(wallSvg(mask, THEME[k]));
+  } else if (ch === ">") {
+    d.style.backgroundImage = uri(stairsSvg(STAIRS_T[k]));
+  } else {
+    d.style.backgroundImage = uri(floorSvg(GRIT[variantFor(x, y, GRIT.length)], FLOOR_T[k]));
+    if (ch === "@") d.innerHTML = `<div class="sp" style="width:32px;height:32px"></div>`;
+  }
+  g.appendChild(d);
+}));
+maps.appendChild(g);
+</script>

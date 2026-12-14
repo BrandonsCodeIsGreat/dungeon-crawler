@@ -1,0 +1,180 @@
+<!doctype html>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Round 1 Tiles</title>
+<style>
+  :root {
+    --ground: #0c0a08; --panel: #17120e; --border: #3a2f26;
+    --ink: #d8cdbe; --ink-dim: #8a7a68; --ink-faint: #4a4038; --ember: #e8a23a;
+    --wall: #6b5c4a; --wall-dim: #2c2620;
+    --floor: #71675a; --floor-dim: #2a2620;
+  }
+  body { margin: 0; padding: 22px 16px 40px; background: var(--ground); color: var(--ink);
+         font-family: ui-monospace, "SF Mono", Consolas, monospace; }
+  h1 { font-size: 13px; letter-spacing: .12em; text-transform: uppercase; color: var(--ember); margin: 0 0 18px; }
+  h2 { font-size: 11px; letter-spacing: .1em; text-transform: uppercase; color: var(--ink-dim);
+       margin: 24px 0 9px; font-weight: 400; }
+  .note { font-size: 10.5px; color: var(--ink-faint); margin: -4px 0 10px; line-height: 1.5; }
+  .row { display: flex; gap: 10px; align-items: flex-end; flex-wrap: wrap; }
+  .swatch { text-align: center; }
+  .swatch .big { width: 64px; height: 64px; border: 1px solid var(--border); border-radius: 4px; overflow: hidden; }
+  .cap { font-size: 9px; color: var(--ink-faint); margin-top: 5px; letter-spacing: .04em; }
+
+  /* A tile is a cell-sized box; the SVG fills it, the sprite floats centred on top. */
+  .cell { position: relative; background-repeat: no-repeat; background-size: 100% 100%; }
+  .cell.lit  { --tile-main: var(--wall);     --tile-shade: #8a7a68; --tile-back: var(--wall-dim); }
+  .cell.dim  { --tile-main: var(--wall-dim); --tile-shade: #3a322a; --tile-back: #16130f; }
+  .cell.flit { --tile-main: var(--floor);    --tile-shade: #8a7a68; --tile-back: var(--floor-dim); }
+  .cell.fdim { --tile-main: #3a342c;         --tile-shade: #2f2a24; --tile-back: #15120f; }
+  .sprite { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
+            image-rendering: pixelated; background-image: url(player.png); background-size: 100% 100%; }
+
+  .grid { display: grid; width: max-content; border: 1px solid var(--border); border-radius: 3px; overflow: hidden; }
+  .scenes { display: flex; gap: 20px; flex-wrap: wrap; align-items: flex-start; }
+  .field { display: grid; grid-template-columns: repeat(14, 28px); grid-auto-rows: 28px; width: max-content;
+           border: 1px solid var(--border); border-radius: 3px; overflow: hidden; }
+</style>
+
+<h1>Round 1 &mdash; foundation</h1>
+
+<h2>Floor &mdash; base + 3 variants (SVG)</h2>
+<p class="note">Variants differ only in grit placement, so a large room never shows an obvious repeat.</p>
+<div class="row" id="floorRow"></div>
+
+<h2>Wall &mdash; isolated block (SVG)</h2>
+<p class="note">Masonry language for Round 2's 16 connected variants. Shown lit and dim.</p>
+<div class="row" id="wallRow"></div>
+
+<h2>Player (pixel, 16&times;16)</h2>
+<div class="row" id="playerRow"></div>
+
+<h2>Floor field &mdash; variant repetition at 28px</h2>
+<p class="note">Checking that the four variants don't form a visible pattern.</p>
+<div class="field" id="field"></div>
+
+<h2>In context &mdash; cell sizes the game actually produces</h2>
+<p class="note">sizeMap() clamps cells to 16&ndash;30px. Sprite snaps to 16px below 24px cells, 32px above.</p>
+<div class="scenes" id="scenes"></div>
+
+<script>
+// Tiles are authored on a 16-unit grid. Colours are baked in per theme because
+// a data-URI SVG is its own document and cannot read the page's CSS variables.
+const THEME = {
+  floorLit:  { back: "#2a2620", main: "#71675a", edge: "#8a7a68" },
+  floorDim:  { back: "#15120f", main: "#3a342c", edge: "#2f2a24" },
+  wallLit:   { back: "#2c2620", main: "#6b5c4a", edge: "#8a7a68" },
+  wallDim:   { back: "#16130f", main: "#2c2620", edge: "#3a322a" },
+};
+const GRIT = [
+  `<rect x="3" y="4" width="1" height="1"/><rect x="10" y="2" width="1" height="1"/>
+   <rect x="6" y="9" width="1" height="1"/><rect x="12" y="12" width="1" height="1"/>`,
+  `<rect x="2" y="11" width="1" height="1"/><rect x="7" y="3" width="1" height="1"/>
+   <rect x="13" y="7" width="1" height="1"/><rect x="9" y="13" width="1" height="1"/>`,
+  `<rect x="5" y="2" width="1" height="1"/><rect x="11" y="9" width="1" height="1"/>
+   <rect x="3" y="13" width="1" height="1"/><rect x="8" y="6" width="2" height="1"/>`,
+  `<rect x="4" y="7" width="1" height="1"/><rect x="12" y="4" width="1" height="1"/>
+   <rect x="7" y="12" width="1" height="1"/><rect x="2" y="2" width="1" height="1"/>`,
+];
+const floorSvg = (g, t) => `<svg viewBox="0 0 16 16" xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="none">
+  <rect width="16" height="16" fill="${t.back}"/>
+  <g fill="${t.main}" opacity="0.5">${g}</g>
+  <rect y="15.5" width="16" height="0.5" fill="${t.main}" opacity="0.18"/></svg>`;
+const wallSvg = t => `<svg viewBox="0 0 16 16" xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="none">
+  <rect width="16" height="16" fill="${t.back}"/>
+  <g fill="${t.main}">
+    <rect x="0.5" y="0.5" width="15" height="4.3" rx="0.5"/>
+    <rect x="0.5" y="5.6" width="6.6" height="4.3" rx="0.5"/>
+    <rect x="8.1" y="5.6" width="7.4" height="4.3" rx="0.5"/>
+    <rect x="0.5" y="10.7" width="15" height="4.3" rx="0.5"/>
+  </g>
+  <g fill="${t.edge}" opacity="0.45">
+    <rect x="0.5" y="0.5" width="15" height="0.6"/>
+    <rect x="0.5" y="5.6" width="6.6" height="0.6"/><rect x="8.1" y="5.6" width="7.4" height="0.6"/>
+    <rect x="0.5" y="10.7" width="15" height="0.6"/>
+  </g></svg>`;
+const FLOORS     = GRIT.map(g => floorSvg(g, THEME.floorLit));
+const FLOORS_DIM = GRIT.map(g => floorSvg(g, THEME.floorDim));
+const WALL       = wallSvg(THEME.wallLit);
+const WALL_DIM   = wallSvg(THEME.wallDim);
+
+// Single quotes: these URIs are interpolated into HTML style="..." attributes,
+// and encodeURIComponent leaves ' untouched while escaping " as %22.
+const uri = svg => `url('data:image/svg+xml,${encodeURIComponent(svg)}')`;
+
+// Swatches
+const floorRow = document.getElementById("floorRow");
+FLOORS.forEach((f, i) => {
+  const d = document.createElement("div"); d.className = "swatch";
+  d.innerHTML = `<div class="big cell flit" style="background-image:${uri(f)}"></div>
+                 <div class="cap">floor ${i ? "var " + i : "base"}</div>`;
+  floorRow.appendChild(d);
+});
+const dimF = document.createElement("div"); dimF.className = "swatch";
+dimF.innerHTML = `<div class="big cell" style="background-image:${uri(FLOORS_DIM[0])}"></div>
+                  <div class="cap">floor dim</div>`;
+floorRow.appendChild(dimF);
+
+const wallRow = document.getElementById("wallRow");
+[[WALL, "wall lit"], [WALL_DIM, "wall dim"]].forEach(([svg, cap]) => {
+  const d = document.createElement("div"); d.className = "swatch";
+  d.innerHTML = `<div class="big cell" style="background-image:${uri(svg)}"></div>
+                 <div class="cap">${cap}</div>`;
+  wallRow.appendChild(d);
+});
+
+const playerRow = document.getElementById("playerRow");
+[64, 32, 16].forEach(px => {
+  const d = document.createElement("div"); d.className = "swatch";
+  d.innerHTML = `<div class="big cell" style="background-image:${uri(FLOORS[0])};width:${px + 8}px;height:${px + 8}px">
+                   <div class="sprite" style="width:${px}px;height:${px}px"></div>
+                 </div><div class="cap">${px}px</div>`;
+  playerRow.appendChild(d);
+});
+
+// Deterministic variant pick, same hash the game would use per tile.
+const variantFor = (x, y) => Math.abs((x * 73856093) ^ (y * 19349663)) % FLOORS.length;
+
+const field = document.getElementById("field");
+for (let y = 0; y < 8; y++) for (let x = 0; x < 14; x++) {
+  const d = document.createElement("div");
+  d.className = "cell";
+  d.style.backgroundImage = uri(FLOORS[variantFor(x, y)]);
+  field.appendChild(d);
+}
+
+const MAP = [
+  "##########",
+  "#........#",
+  "#...@....#",
+  "#........#",
+  "#........#",
+  "##########",
+];
+const scenes = document.getElementById("scenes");
+[16, 22, 28].forEach(cs => {
+  const wrap = document.createElement("div");
+  const g = document.createElement("div");
+  g.className = "grid";
+  g.style.gridTemplateColumns = `repeat(10, ${cs}px)`;
+  g.style.gridAutoRows = `${cs}px`;
+  MAP.forEach((row, y) => [...row].forEach((ch, x) => {
+    const d = document.createElement("div");
+    const wall = ch === "#";
+    // Out-of-sight band on the right, to show lit vs dim side by side.
+    const seen = x < 7;
+    d.className = "cell";
+    d.style.backgroundImage = uri(wall ? (seen ? WALL : WALL_DIM)
+                                       : (seen ? FLOORS : FLOORS_DIM)[variantFor(x, y)]);
+    if (ch === "@") {
+      const s = cs < 24 ? 16 : 32;
+      d.innerHTML = `<div class="sprite" style="width:${s}px;height:${s}px"></div>`;
+    }
+    g.appendChild(d);
+  }));
+  wrap.appendChild(g);
+  const cap = document.createElement("div");
+  cap.className = "cap"; cap.style.textAlign = "left"; cap.textContent = `${cs}px cells`;
+  wrap.appendChild(cap);
+  scenes.appendChild(wrap);
+});
+</script>
