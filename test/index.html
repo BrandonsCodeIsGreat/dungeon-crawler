@@ -483,11 +483,13 @@
     const base = available.reduce((a, b) => (b.hp > a.hp ? b : a));
     return Math.round(base.attack * bossTypeAt(depth).atkMul + depth);
   }
-  // What one hit from that boss would do to you right now, scaled to this
-  // depth: its attack less your armour, never under its unblockable share.
+  // What a boss hit at this depth would do to you right now: its attack less
+  // your armour, never under a 30% unblockable share. Every boss uses the
+  // same 30% here (not its own), so Xiphara's 50% does not spike potions.
+  const POTION_BOSS_FRAC = 0.30;
   function bossHitNow(depth, player) {
     const atk = bossAttackAt(depth);
-    return Math.max(Math.ceil(atk * bossTypeAt(depth).minDamageFrac), atk - player.defense);
+    return Math.max(Math.ceil(atk * POTION_BOSS_FRAC), atk - player.defense);
   }
 
   function spawnBoss(rooms, depth, grid, occupied) {
@@ -525,9 +527,11 @@
   function applyItem(player, symbol, messages, depth) {
     const [name, kind] = ITEM_TYPES[symbol];
     if (kind === "heal") {
-      // Worth two to three boss hits at this depth, after your armour, and
-      // never less than the old flat 8-14.
-      const hit = bossHitNow(depth, player);
+      // Worth two to three boss hits after your armour, and never less than
+      // the old flat 8-14. Potions only ever get stronger: the hit size is the
+      // largest seen this run, so rising armour cannot shrink them.
+      player.potionHit = Math.max(player.potionHit || 0, bossHitNow(depth, player));
+      const hit = player.potionHit;
       const amount = randInt(Math.max(8, 2 * hit), Math.max(14, 3 * hit));
       const healed = Math.min(amount, player.maxHp - player.hp);
       player.hp += healed;
