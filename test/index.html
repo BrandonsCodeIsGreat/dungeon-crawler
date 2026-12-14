@@ -91,6 +91,19 @@
     touch-action: manipulation;
   }
   .reset-btn:active { background: var(--panel-2); color: var(--ember); }
+  .topbar-btns { display: flex; gap: 6px; }
+  .skip-btn {
+    width: auto;
+    padding: 0 10px;
+    font-family: inherit;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--ember);
+    border-color: var(--border-lit);
+  }
+  .skip-btn.hidden { display: none; }
 
   #mapWrap {
     flex: 1 1 auto;
@@ -248,7 +261,10 @@
 <div id="app">
   <div class="topbar">
     <div class="title">Dungeon Crawler <span style="color:#e05a4e">TEST</span> <span>// depth <span id="depthLabel">1</span></span></div>
-    <button id="resetBtn" class="reset-btn" aria-label="New game" title="New game">&#8635;</button>
+    <div class="topbar-btns">
+      <button id="skipBtn" class="reset-btn skip-btn hidden" title="Skip this depth">Skip &#8615;</button>
+      <button id="resetBtn" class="reset-btn" aria-label="New game" title="New game">&#8635;</button>
+    </div>
   </div>
 
   <div id="mapWrap"><div id="map"></div></div>
@@ -982,8 +998,68 @@
     }
   }
 
+  function descend() {
+    const player = state.player;
+    state.depth += 1;
+    const lvl = newLevel(state.depth);
+    state.grid = lvl.grid; state.monsters = lvl.monsters; state.items = lvl.items;
+    state.explored = lvl.explored; player.x = lvl.px; player.y = lvl.py;
+    state.messages.push(`You descend to depth ${state.depth}.`);
+    state.messages.push(...levelIntroMessages(state.monsters));
+  }
+
+  // Cheat: up up down down left right left right wait wait unlocks a Skip
+  // button for the rest of the session. Keys and d-pad both count; the inputs
+  // still move you as normal while you enter it.
+  const CHEAT_CODE = "0,-1 0,-1 0,1 0,1 -1,0 1,0 -1,0 1,0 0,0 0,0";
+  const cheatInput = [];
+  let skipUnlocked = false;
+  const skipBtn = document.getElementById("skipBtn");
+
+  function trackCheat(dx, dy) {
+    cheatInput.push(dx + "," + dy);
+    if (cheatInput.length > 10) cheatInput.shift();
+    if (!skipUnlocked && cheatInput.join(" ") === CHEAT_CODE) {
+      skipUnlocked = true;
+      skipBtn.classList.remove("hidden");
+      state.messages.push("Cheat unlocked: Skip clears this depth for you and takes you down.");
+    }
+  }
+
+  // Everything this depth had to give, without walking it: XP for every
+  // monster still standing, the miniboss/boss drops, and every item on the
+  // floor. Then straight down, boss or no boss.
+  function skipDepth() {
+    if (state.gameOver) return;
+    stopHold();
+    const player = state.player;
+    const quiet = [];
+    let xp = 0;
+    for (const m of state.monsters) {
+      if (!m.alive) continue;
+      m.alive = false;
+      xp += m.xpReward;
+      if (m.rank === "miniboss" || m.rank === "boss") {
+        const drops = m.rank === "boss" ? 2 : 1;
+        for (let i = 0; i < drops; i++) state.items.push({ x: m.x, y: m.y, symbol: randChoice(Object.keys(ITEM_TYPES)) });
+      }
+    }
+    const picked = state.items.length;
+    for (const item of state.items) applyItem(player, item.symbol, quiet);
+    state.items = [];
+    const levelBefore = player.level;
+    if (xp > 0) grantXp(player, xp, quiet);
+    const gained = player.level - levelBefore;
+    state.messages.push(`You skip depth ${state.depth}: +${xp} XP, ${picked} item${picked === 1 ? "" : "s"} picked up` +
+      (gained ? `, +${gained} level${gained === 1 ? "" : "s"} (now ${player.level}).` : "."));
+    descend();
+    reveal(state.explored, player);
+    render();
+  }
+
   function handleMove(dx, dy) {
     if (state.gameOver) return;
+    trackCheat(dx, dy);
     const player = state.player;
     const waiting = dx === 0 && dy === 0;
     const nx = player.x + dx, ny = player.y + dy;
@@ -1015,12 +1091,7 @@
         if (bossAlive) {
           state.messages.push("The stairs are sealed while the boss lives!");
         } else {
-          state.depth += 1;
-          const lvl = newLevel(state.depth);
-          state.grid = lvl.grid; state.monsters = lvl.monsters; state.items = lvl.items;
-          state.explored = lvl.explored; player.x = lvl.px; player.y = lvl.py;
-          state.messages.push(`You descend to depth ${state.depth}.`);
-          state.messages.push(...levelIntroMessages(state.monsters));
+          descend();
         }
       }
     }
@@ -1135,6 +1206,7 @@
 
   document.getElementById("restartBtn").addEventListener("click", newGame);
   document.getElementById("resetBtn").addEventListener("click", newGame);
+  skipBtn.addEventListener("click", () => { skipBtn.blur(); skipDepth(); });
 
   window.addEventListener("keydown", e => {
     const map = {
